@@ -36,7 +36,7 @@ RUN cargo build --target x86_64-unknown-linux-musl --release
 
 ENV CARGO_BIN_NAME=out
 
-WORKDIR /app/bf-etl-rust
+WORKDIR /app/bf-market-snapshot
 RUN cargo build --target x86_64-unknown-linux-musl --release --bin ${CARGO_BIN_NAME}
 
 
