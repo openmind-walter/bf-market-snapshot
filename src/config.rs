@@ -1,3 +1,5 @@
+use std::env;
+
 fn get_env_var(var_name: &str) -> String {
     //    std::env::var(var_name).unwrap_or_else(|_| panic!("{} must be set", var_name))
     println!("{}", var_name);
@@ -7,12 +9,20 @@ fn get_env_var(var_name: &str) -> String {
 #[derive(Debug, Clone)]
 pub struct Config {
     pub redis_url: String,
+    pub n_shards: usize,
 }
 
 impl Config {
     pub fn init() -> Config {
         let redis_url = get_env_var("REDIS_FE_URL");
+        let n_shards = env::var("N_SHARDS")
+            .unwrap_or_else(|_| "1".to_string())
+            .parse::<usize>()
+            .expect("Invalid number of shards");
 
-        Config { redis_url }
+        Config {
+            redis_url,
+            n_shards,
+        }
     }
 }

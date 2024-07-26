@@ -1,5 +1,5 @@
+use bf_common_utils::retrieve_market_cache::retrieve_market_cache;
 use bf_model::full_update::transform_market_cache;
-use common_utils::{merge_cache::merge_market_cache, retrieve_market_cache::retrieve_market_cache};
 mod config;
 
 use axum::{
@@ -16,7 +16,7 @@ use dotenv::dotenv;
 use futures::future::join_all;
 use serde_json::Value;
 
-use redis::{AsyncCommands, Client};
+use redis::Client;
 use serde::{Deserialize, Serialize};
 use std::{net::SocketAddr, sync::Arc};
 use tokio::sync::Mutex;
@@ -33,6 +33,7 @@ pub struct ErrorResponse {
 
 pub struct AppState {
     redis_client: redis::Client,
+    env: Config,
 }
 
 async fn handle_snapshot(
@@ -54,9 +55,10 @@ async fn handle_snapshot(
             // let ref_id = format!("bf_{}", market_id);
 
             let ref_id = market_id;
+            let n_shards = data.env.n_shards;
             async move {
                 let mut conn = conn.lock().await;
-                retrieve_market_cache(&mut *conn, &ref_id).await
+                retrieve_market_cache(&mut *conn, &ref_id, n_shards).await
             }
         })
         .collect();
@@ -103,7 +105,7 @@ async fn main() {
     };
 
     let app_state = Arc::new(AppState {
-        // env: config.clone(),
+        env: config.clone(),
         redis_client,
     });
 
