@@ -383,6 +383,7 @@ dependencies = [
  "dotenv",
  "futures",
  "jsonwebtoken",
+ "openssl",
  "redis",
  "serde",
  "serde_json",
