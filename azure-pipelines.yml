@@ -23,13 +23,13 @@ resources:
       type: github
       endpoint: multimatrixlimited
       name: multimatrixlimited/bf-model
-    - repository: bf-market-snapshot
-      type: github
-      endpoint: multimatrixlimited
-      name: multimatrixlimited/bf-market-snapshot
+    # - repository: bf-market-snapshot
+    #   type: github
+    #   endpoint: multimatrixlimited
+    #   name: multimatrixlimited/bf-market-snapshot
 
 steps:
-  - checkout: bf-market-snapshot
+  - checkout: self
   - checkout: bf-common-utils
   - checkout: bf-model
   - script: |
