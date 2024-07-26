@@ -1,0 +1,20 @@
+[package]
+name = "bf-market-snapshot"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "out"
+path = "src/main.rs"
+
+[dependencies]
+bf_model = { path = "../bf-model" }
+bf_common_utils = { path = "../bf-common-utils" }
+tokio = { version = "1", features = ["full"] }
+axum = "0.7.5"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+jsonwebtoken = "8.1"
+redis = { version = "0.25.3", features = ["tokio-comp"] }
+dotenv = "0.15.0"
+futures = "0.3.30"
