@@ -29,7 +29,7 @@ resources:
     #   name: multimatrixlimited/bf-market-snapshot
 
 steps:
-  - checkout: self
+  # - checkout: self
   - checkout: bf-common-utils
   - checkout: bf-model
   - script: |
