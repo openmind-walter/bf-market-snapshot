@@ -1,4 +1,4 @@
 cp Dockerfile ..
 cd ..
-docker build . -t market-snapshot:latest
+docker build . -t bf-market-snapshot:latest
 
