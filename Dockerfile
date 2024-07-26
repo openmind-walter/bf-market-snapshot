@@ -34,10 +34,14 @@ COPY bf-market-snapshot/Cargo* bf-market-snapshot/.
 WORKDIR /app/bf-model
 RUN cargo build --target x86_64-unknown-linux-musl --release
 
+WORKDIR /app/bf-common-utils
+RUN cargo build --target x86_64-unknown-linux-musl --release
+
 ENV CARGO_BIN_NAME=out
 
-WORKDIR /app/bf-etl-rust
-RUN cargo build --target x86_64-unknown-linux-musl --release --bin ${CARGO_BIN_NAME}
+WORKDIR /app/bf-market-snapshot
+RUN cargo build --target x86_64-unknown-linux-musl --release 
+#--bin ${CARGO_BIN_NAME}
 
 
 ####################################################################################################
@@ -54,7 +58,7 @@ WORKDIR /app
 # RUN chmod 755 /app
 
 # Copy our build
-COPY --from=builder /app/bf-etl-rust/target/x86_64-unknown-linux-musl/release/out ./
+COPY --from=builder /app/bf-market-snapshot/target/x86_64-unknown-linux-musl/release/out ./
 #COPY --from=builder /app/api/*.properties ./
 
 # Use an unprivileged user.
