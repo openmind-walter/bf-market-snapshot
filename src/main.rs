@@ -4,9 +4,12 @@ mod config;
 
 use axum::{
     extract::{Json, State},
-    http::StatusCode,
+    http::{
+        header::ACCEPT, header::AUTHORIZATION, header::CONTENT_TYPE, HeaderValue, Method,
+        StatusCode,
+    },
     response::IntoResponse,
-    routing::{get, post},
+    routing::post,
     Router,
 };
 
@@ -20,6 +23,8 @@ use redis::Client;
 use serde::{Deserialize, Serialize};
 use std::{net::SocketAddr, sync::Arc};
 use tokio::sync::Mutex;
+use tower_http::cors::AllowOrigin;
+use tower_http::cors::CorsLayer;
 
 #[derive(Serialize, Deserialize, Debug)]
 struct SnapshotRequest {
@@ -158,9 +163,22 @@ async fn main() {
         redis_client,
     });
 
+    let allowed_origins = config
+        .allowed_origins
+        .split(',')
+        .map(|origin| origin.trim().parse::<HeaderValue>().unwrap())
+        .collect::<Vec<_>>();
+
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::list(allowed_origins))
+        .allow_credentials(true) // Allow credentials
+        .allow_methods([Method::GET, Method::POST])
+        .allow_headers([AUTHORIZATION, ACCEPT, CONTENT_TYPE]);
+
     let app = Router::new()
         .route("/snapshot", post(handle_snapshot))
         .route("/market_status", post(market_status))
+        .layer(cors)
         .with_state(app_state);
 
     let ip_address = "0.0.0.0";
