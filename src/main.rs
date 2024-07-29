@@ -1,10 +1,5 @@
-use bf_common_utils::{
-    retrieve_market_change::retrieve_market_change, shard_key::get_shard_hash_for,
-};
-use bf_model::{
-    full_update::{transform_market_change, MarketChange},
-    market_status::MarketStatus,
-};
+use bf_common_utils::retrieve_market_change::retrieve_market_change;
+use bf_model::full_update::{transform_market_change, MarketChange};
 mod config;
 
 use axum::{
@@ -21,7 +16,7 @@ use dotenv::dotenv;
 use futures::future::join_all;
 use serde_json::{json, Value};
 
-use redis::{AsyncCommands, Client};
+use redis::Client;
 use serde::{Deserialize, Serialize};
 use std::{net::SocketAddr, sync::Arc};
 use tokio::sync::Mutex;
@@ -137,84 +132,6 @@ async fn market_status(
     Ok((StatusCode::OK, Json(successful_results)))
 }
 
-async fn market_status_test(
-    State(data): State<Arc<AppState>>,
-    // Json(payload): Json<SnapshotRequest>,
-) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
-    let mut conn = data
-        .redis_client
-        .get_multiplexed_async_connection()
-        .await
-        .unwrap();
-    // let conn = Arc::new(Mutex::new(conn));
-
-    // let keys: Vec<String> = conn.hkeys(get_shard_hash_for(1)).await?;
-
-    let n_shards = data.env.n_shards;
-    for i in 0..n_shards {
-        let keys_result = conn.hkeys(get_shard_hash_for(i)).await;
-
-        let k: Vec<String> = match keys_result {
-            Ok(keys) => keys,
-            Err(err) => {
-                return Err((
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(json!({ "error": "Error" })),
-                ))
-            }
-        };
-
-        // Print the keys
-        for key in k {
-            let mc = retrieve_market_change(&mut conn, &key, n_shards).await;
-            let md = mc.unwrap().market_definition.unwrap();
-            let status = &md.status;
-            if *status == MarketStatus::OPEN {
-                continue;
-            }
-            if *status != MarketStatus::SUSPENDED {
-                println!("{} {:#?}", key, status);
-                println!("{}", md);
-            }
-        }
-    }
-    // let market_ids: Vec<&str> = payload.market_ids.split(',').collect();
-
-    // let cache_requests: Vec<_> = market_ids
-    //     .iter()
-    //     .map(|&market_id| {
-    //         let conn = conn.clone();
-    //         // let ref_id = format!("bf_{}", market_id);
-
-    //         let ref_id = market_id;
-    //         let n_shards = data.env.n_shards;
-    //         async move {
-    //             let mut conn = conn.lock().await;
-    //             retrieve_market_change(&mut *conn, &ref_id, n_shards).await
-    //         }
-    //     })
-    //     .collect();
-
-    // let cache_results = join_all(cache_requests).await;
-
-    // let results: Vec<Value> = cache_results
-    //     .into_iter()
-    //     .filter_map(|result| {
-    //         // Handle Option<MarketCache>
-    //         match result {
-    //             Some(cache) => {
-    //                 // Transform cache to JSON string and then parse it to serde_json::Value
-    //                 let json_string = transform_market_change(&cache);
-    //                 serde_json::from_str(&json_string).ok()
-    //             }
-    //             None => None, // Handle missing cache
-    //         }
-    //     })
-    //     .collect();
-
-    Ok((StatusCode::OK, "[]"))
-}
-
 #[tokio::main]
 async fn main() {
     dotenv().ok();
@@ -243,7 +160,6 @@ async fn main() {
 
     let app = Router::new()
         .route("/snapshot", post(handle_snapshot))
-        .route("/status_test", get(market_status_test))
         .route("/market_status", post(market_status))
         .with_state(app_state);
 
