@@ -10,6 +10,7 @@ fn get_env_var(var_name: &str) -> String {
 pub struct Config {
     pub redis_url: String,
     pub n_shards: usize,
+    pub allowed_origins: String,
 }
 
 impl Config {
@@ -19,10 +20,12 @@ impl Config {
             .unwrap_or_else(|_| "1".to_string())
             .parse::<usize>()
             .expect("Invalid number of shards");
+        let allowed_origins: String = get_env_var("ALLOWED_ORIGINS");
 
         Config {
             redis_url,
             n_shards,
+            allowed_origins,
         }
     }
 }
