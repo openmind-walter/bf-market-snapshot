@@ -1,7 +1,6 @@
 export REDIS_FE_URL=redis://18.200.237.252:6379/
 export REDIS_BE_URL=redis://18.200.237.252:6479/
-export STREAM_NAME=bf_test_v2A
 export N_SHARDS=10
-#export WS_EVENT_TYPE_IDS="7,4339"
+export ALLOWED_ORIGINS=http://localhost
 cargo run 
 

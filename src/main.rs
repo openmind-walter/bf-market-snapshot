@@ -1,5 +1,8 @@
 use bf_common_utils::retrieve_market_change::retrieve_market_change;
-use bf_model::full_update::{transform_market_change, MarketChange};
+use bf_model::{
+    full_update::{transform_market_change, MarketChange},
+    market_status::MarketStatus,
+};
 mod config;
 
 use axum::{
@@ -97,41 +100,42 @@ async fn market_status(
             ))
         }
     };
-
-    let market_ids: Vec<&str> = payload.market_ids.split(',').collect();
+    // Collect market_ids as Vec<String> to own the strings
+    let market_ids: Vec<String> = payload
+        .market_ids
+        .split(',')
+        .map(|s| s.to_string())
+        .collect();
     let cache_requests: Vec<_> = market_ids
         .iter()
-        .map(|&market_id| {
+        .map(|market_id| {
             let conn = Arc::clone(&conn);
             let n_shards = data.env.n_shards;
+            let market_id = market_id.clone(); // Clone the String to move into the async block
             async move {
                 let mut conn = conn.lock().await;
                 match retrieve_market_change(&mut *conn, &market_id, n_shards).await {
-                    Some(mc) => match serde_json::to_value::<MarketChange>(mc) {
-                        Ok(value) => Ok(value),
-                        Err(_) => Err(json!({"error": "Failed to serialize market change"})),
-                    },
+                    Some(mc) => {
+                        if let Some(md) = mc.market_definition {
+                            if md.status == MarketStatus::CLOSED {
+                                return Ok(market_id);
+                            }
+                        }
+                        Err(())
+                    }
                     None => {
-                        let msg =
-                            format!("[bf-market-snapshot] market_id {} not found", &market_id);
-                        Err(json!({"error": msg}))
+                        return Ok(market_id);
                     }
                 }
             }
         })
         .collect();
 
-    let results = join_all(cache_requests).await;
+    let results: Vec<Result<String, ()>> = join_all(cache_requests).await;
 
-    let successful_results: Vec<_> = results
+    let successful_results: Vec<String> = results
         .into_iter()
-        .filter_map(|result| match result {
-            Ok(value) => Some(value),
-            Err(err) => {
-                eprintln!("Error processing request: {:?}", err);
-                None
-            }
-        })
+        .filter_map(|result| result.ok())
         .collect();
 
     Ok((StatusCode::OK, Json(successful_results)))
