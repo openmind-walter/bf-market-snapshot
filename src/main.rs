@@ -124,6 +124,7 @@ async fn market_status(
                         Err(())
                     }
                     None => {
+                        // Err(())
                         return Ok(market_id);
                     }
                 }
@@ -224,4 +225,14 @@ curl -X POST \
      -d '{"market_ids":"bf_1.231090484,bf_1.231192953,bf_1.231092879"}' \
      http://localhost:8080/market_status
 
+
+         curl -X POST \
+     -H "Content-Type: application/json" \
+     -d '{
+  "market_ids": "bf_1.231332545,bf_1.231311750,bf_1.231311930,bf_1.231310461,bf_1.231310641,bf_1.231340314,bf_1.231312020,bf_1.231340224,bf_1.231322979,bf_1.231310551,bf_1.231322891,bf_1.231183240,bf_1.231308409,bf_1.231317344,bf_1.231302274,bf_1.231311840,bf_1.231316141,bf_1.231270694,bf_1.231320116,bf_1.231335493,bf_1.231302544,bf_1.231340464,bf_1.231311489,bf_1.231326804,bf_1.231328174,bf_1.231253302,bf_1.231328084,bf_1.231317525,bf_1.231175175,bf_1.231271410"
+}' \
+     http://localhost:8080/market_status
+
+
+https://scratch-feed-rust.aggregator.club/market_status
      */
