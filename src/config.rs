@@ -15,7 +15,7 @@ pub struct Config {
 
 impl Config {
     pub fn init() -> Config {
-        let redis_url = get_env_var("REDIS_FE_URL");
+        let redis_url = get_env_var("REDIS_BE_URL");
         let n_shards = env::var("N_SHARDS")
             .unwrap_or_else(|_| "1".to_string())
             .parse::<usize>()
