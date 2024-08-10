@@ -24,7 +24,11 @@ use serde_json::{json, Value};
 
 use redis::Client;
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, net::SocketAddr, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    net::SocketAddr,
+    sync::Arc,
+};
 use tokio::sync::Mutex;
 use tower_http::cors::AllowOrigin;
 use tower_http::cors::CorsLayer;
@@ -32,6 +36,7 @@ use tower_http::cors::CorsLayer;
 #[derive(Serialize, Deserialize, Debug)]
 struct SnapshotRequest {
     market_ids: String,
+    statuses: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -143,6 +148,67 @@ async fn market_status(
     Ok((StatusCode::OK, Json(successful_results)))
 }
 
+// async fn fetch_status(
+//     State(data): State<Arc<AppState>>,
+//     Json(payload): Json<SnapshotRequest>,
+// ) -> Result<impl IntoResponse, (StatusCode, Json<Value>)> {
+//     let conn = match data.redis_client.get_multiplexed_async_connection().await {
+//         Ok(conn) => Arc::new(Mutex::new(conn)),
+//         Err(_) => {
+//             return Err((
+//                 StatusCode::INTERNAL_SERVER_ERROR,
+//                 Json(json!({"error": "Failed to connect to Redis"})),
+//             ));
+//         }
+//     };
+
+//     // Collect market_ids as Vec<String> to own the strings
+//     let market_ids: Vec<String> = payload.market_ids.split(',').map(String::from).collect();
+
+//     // Create cache requests to retrieve market changes
+//     let cache_requests: Vec<_> = market_ids
+//         .iter()
+//         .map(|market_id| {
+//             let conn = Arc::clone(&conn);
+//             let n_shards = data.env.n_shards;
+//             let market_id_ref = market_id; // Use a reference instead of cloning
+//             async move {
+//                 let mut conn = conn.lock().await;
+//                 match retrieve_market_change(&mut *conn, market_id_ref, n_shards).await {
+//                     Some(mc) => {
+//                         if let Some(md) = mc.market_definition {
+//                             let status = md.status.to_value();
+//                             Ok((market_id_ref.clone(), status)) // Return tuple
+//                         } else {
+//                             println!("MNF");
+//                             Err(())
+//                         }
+//                     }
+//                     None => {
+//                         Ok((market_id_ref.clone(), 0)) // Return tuple
+//                     }
+//                 }
+//             }
+//         })
+//         .collect();
+
+//     let results: Vec<Result<(String, i32), ()>> = join_all(cache_requests).await;
+
+//     // Create a HashMap to categorize market IDs by status
+//     let mut status_map: HashMap<i32, Vec<String>> = HashMap::new();
+
+//     for result in results {
+//         if let Ok((market_id, status)) = result {
+//             status_map.entry(status).or_default().push(market_id);
+//         }
+//     }
+
+//     // Convert the HashMap into a JSON object
+//     let json_result = json!(status_map);
+
+//     Ok((StatusCode::OK, Json(json_result)))
+// }
+
 async fn fetch_status(
     State(data): State<Arc<AppState>>,
     Json(payload): Json<SnapshotRequest>,
@@ -157,8 +223,15 @@ async fn fetch_status(
         }
     };
 
-    // Collect market_ids as Vec<String> to own the strings
+    // Collect market_ids as Vec<String>
     let market_ids: Vec<String> = payload.market_ids.split(',').map(String::from).collect();
+
+    // Parse the optional `statuses` parameter into a HashSet<i32>
+    let status_set: Option<HashSet<i32>> = payload.statuses.as_deref().map(|s| {
+        s.split(',')
+            .filter_map(|status| status.parse::<i32>().ok())
+            .collect()
+    });
 
     // Create cache requests to retrieve market changes
     let cache_requests: Vec<_> = market_ids
@@ -166,7 +239,7 @@ async fn fetch_status(
         .map(|market_id| {
             let conn = Arc::clone(&conn);
             let n_shards = data.env.n_shards;
-            let market_id_ref = market_id; // Use a reference instead of cloning
+            let market_id_ref = market_id;
             async move {
                 let mut conn = conn.lock().await;
                 match retrieve_market_change(&mut *conn, market_id_ref, n_shards).await {
@@ -175,7 +248,6 @@ async fn fetch_status(
                             let status = md.status.to_value();
                             Ok((market_id_ref.clone(), status)) // Return tuple
                         } else {
-                            println!("MNF");
                             Err(())
                         }
                     }
@@ -194,7 +266,13 @@ async fn fetch_status(
 
     for result in results {
         if let Ok((market_id, status)) = result {
-            status_map.entry(status).or_default().push(market_id);
+            // If `statuses` is provided, only include market IDs with matching statuses
+            if status_set
+                .as_ref()
+                .map_or(true, |set| set.contains(&status))
+            {
+                status_map.entry(status).or_default().push(market_id);
+            }
         }
     }
 
@@ -314,6 +392,14 @@ https://scratch-feed-rust.aggregator.club/market_status
     curl -v -X POST \
         -H "Content-Type: application/json" \
         -d '{"market_ids":"bf_1.231560956,bf_1.231603624,bf_1.231544042,bf_1.231579597,bf_1.231569314,bf_1.231611074,bf_1.231624362,bf_1.231513889,bf_1.231611167"}' \
+        ${FEED_URL}
+
+
+
+ FEED_URL=http://localhost:8080/fetch_status
+    curl -v -X POST \
+        -H "Content-Type: application/json" \
+        -d '{"market_ids":"bf_1.231560956,bf_1.231603624,bf_1.231544042,bf_1.231579597,bf_1.231569314,bf_1.231611074,bf_1.231624362,bf_1.231513889,bf_1.231611167", "statuses": "0"}' \
         ${FEED_URL}
 
 
