@@ -245,6 +245,7 @@ async fn main() {
     let app = Router::new()
         .route("/snapshot", post(handle_snapshot))
         .route("/market_status", post(market_status))
+        .route("/market/status", post(fetch_status))
         .route("/fetch_status", post(fetch_status))
         .layer(cors)
         .with_state(app_state);
