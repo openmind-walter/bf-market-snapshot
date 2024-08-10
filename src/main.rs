@@ -321,10 +321,20 @@ async fn main() {
         .allow_headers([AUTHORIZATION, ACCEPT, CONTENT_TYPE]);
 
     let app = Router::new()
+        // FEED_URL=https://dev-feed-rust.bookiekit.net
+        // curl -v -X POST -H "Content-Type: application/json" \
+        //     -d '{"market_ids":"bf_1.231560956,bf_1.231603624,bf_1.231544042,bf_1.231579597,bf_1.231569314,bf_1.231611074,bf_1.231624362,bf_1.231513889,bf_1.231611167", "statuses": "0"}' \
+        //     ${FEED_URL}/market/status
+        .route("/market/status", post(fetch_status))
+        // curl -v -X POST -H "Content-Type: application/json" \
+        //     -d '{"market_ids":"bf_1.231560956,bf_1.231603624,bf_1.231544042,bf_1.231579597,bf_1.231569314,bf_1.231611074,bf_1.231624362,bf_1.231513889,bf_1.231611167"}' \
+        //     ${FEED_URL}/market/snapshot
+        .route("/market/snapshot", post(handle_snapshot))
+        // TODO: [Remove]
         .route("/snapshot", post(handle_snapshot))
         .route("/market_status", post(market_status))
-        .route("/market/status", post(fetch_status))
         .route("/fetch_status", post(fetch_status))
+        // TODO: [End Remove]
         .layer(cors)
         .with_state(app_state);
 
@@ -340,67 +350,3 @@ async fn main() {
     println!("🚀 Started Server {}", addr);
     axum::serve(listener, app).await.unwrap()
 }
-
-/*
-curl -X POST \
-     -H "Content-Type: application/json" \
-     -d '{"market_ids":"bf_1.231090484,bf_1.231192953,bf_1.231092879,1.231172847"}' \
-     https://scratch-feed-rust.aggregator.club/snapshot
-
-curl -X POST \
-     -H "Content-Type: application/json" \
-     -d '{"market_ids":"bf_1.231090484,bf_1.231192953,bf_1.231092879,bf_1.231172847"}' \
-     http://localhost:8080/snapshot
-
-curl -X POST \
-     -H "Content-Type: application/json" \
-     -d '{"market_ids":"bf_1.231057946,bf_1.231109797"}' \
-     http://localhost:8080/snapshot
-
-
-    curl  -H "Content-Type: application/json" http://localhost:8080/status
-
-    bf_1.231192953
-
-    curl -X POST \
-     -H "Content-Type: application/json" \
-     -d '{"market_ids":"bf_1.231090484,bf_1.231192953,bf_1.231092879"}' \
-     http://localhost:8080/market_status
-
-
-         curl -X POST \
-     -H "Content-Type: application/json" \
-     -d '{
-  "market_ids": "bf_1.231332545,bf_1.231311750,bf_1.231311930,bf_1.231310461,bf_1.231310641,bf_1.231340314,bf_1.231312020,bf_1.231340224,bf_1.231322979,bf_1.231310551,bf_1.231322891,bf_1.231183240,bf_1.231308409,bf_1.231317344,bf_1.231302274,bf_1.231311840,bf_1.231316141,bf_1.231270694,bf_1.231320116,bf_1.231335493,bf_1.231302544,bf_1.231340464,bf_1.231311489,bf_1.231326804,bf_1.231328174,bf_1.231253302,bf_1.231328084,bf_1.231317525,bf_1.231175175,bf_1.231271410"
-}' \
-     http://localhost:8080/market_status
-
-
-https://scratch-feed-rust.aggregator.club/market_status
-
-"bf_1.231560956,bf_1.231603624,bf_1.231544042,bf_1.231579597,bf_1.231569314,bf_1.231611074,bf_1.231624362,bf_1.231513889,bf_1.231611167"
-
- FEED_URL=https://dev-feed-rust.bookiekit.net/market_status
-    curl -v \
-        -H "Content-Type: application/json" \
-        -d '{"market_ids":"bf_1.231560956,bf_1.231603624,bf_1.231544042,bf_1.231579597,bf_1.231569314,bf_1.231611074,bf_1.231624362,bf_1.231513889,bf_1.231611167"}' \
-        ${FEED_URL}
-
-
-
- FEED_URL=https://dev-feed-rust.bookiekit.net/fetch_status
-    curl -v -X POST \
-        -H "Content-Type: application/json" \
-        -d '{"market_ids":"bf_1.231560956,bf_1.231603624,bf_1.231544042,bf_1.231579597,bf_1.231569314,bf_1.231611074,bf_1.231624362,bf_1.231513889,bf_1.231611167"}' \
-        ${FEED_URL}
-
-
-
- FEED_URL=http://localhost:8080/fetch_status
-    curl -v -X POST \
-        -H "Content-Type: application/json" \
-        -d '{"market_ids":"bf_1.231560956,bf_1.231603624,bf_1.231544042,bf_1.231579597,bf_1.231569314,bf_1.231611074,bf_1.231624362,bf_1.231513889,bf_1.231611167", "statuses": "0"}' \
-        ${FEED_URL}
-
-
-     */
