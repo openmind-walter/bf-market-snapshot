@@ -117,7 +117,8 @@ async fn market_status(
                 match retrieve_market_change(&mut *conn, &market_id, n_shards).await {
                     Some(mc) => {
                         if let Some(md) = mc.market_definition {
-                            if md.status == MarketStatus::CLOSED {
+                            if md.status.to_value() >= MarketStatus::CLOSED as i32 {
+                                // CLOSED or Above
                                 return Ok(market_id);
                             }
                         }
@@ -235,4 +236,14 @@ curl -X POST \
 
 
 https://scratch-feed-rust.aggregator.club/market_status
+
+"bf_1.231560956,bf_1.231603624,bf_1.231544042,bf_1.231579597,bf_1.231569314,bf_1.231611074,bf_1.231624362,bf_1.231513889,bf_1.231611167"
+
+ FEED_URL=https://dev-feed-rust.bookiekit.net/market_status
+    curl -v \
+        -H "Content-Type: application/json" \
+        -d '{"market_ids":"bf_1.231560956,bf_1.231603624,bf_1.231544042,bf_1.231579597,bf_1.231569314,bf_1.231611074,bf_1.231624362,bf_1.231513889,bf_1.231611167"}' \
+        ${FEED_URL}
+
+
      */
