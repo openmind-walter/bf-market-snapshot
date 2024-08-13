@@ -47,7 +47,7 @@ RUN cargo build --target x86_64-unknown-linux-musl --release
 ####################################################################################################
 ## Final image
 ####################################################################################################
-FROM scratch
+FROM alpine
 
 # Import from builder.
 COPY --from=builder /etc/passwd /etc/passwd
