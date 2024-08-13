@@ -37,6 +37,7 @@ use tower_http::cors::CorsLayer;
 struct SnapshotRequest {
     market_ids: String,
     statuses: Option<String>,
+    return_snapshot: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -233,51 +234,93 @@ async fn fetch_status(
             .collect()
     });
 
+    let snapshot: bool = match &payload.return_snapshot {
+        Some(s) => {
+            let lower_s = s.to_lowercase();
+            lower_s == "y" || lower_s == "true"
+        }
+        None => false,
+    };
+
     // Create cache requests to retrieve market changes
     let cache_requests: Vec<_> = market_ids
         .iter()
         .map(|market_id| {
             let conn = Arc::clone(&conn);
             let n_shards = data.env.n_shards;
-            let market_id_ref = market_id;
+            let market_id_ref = market_id.clone();
             async move {
                 let mut conn = conn.lock().await;
-                match retrieve_market_change(&mut *conn, market_id_ref, n_shards).await {
+                match retrieve_market_change(&mut *conn, &market_id_ref, n_shards).await {
                     Some(mc) => {
-                        if let Some(md) = mc.market_definition {
+                        if let Some(ref md) = mc.market_definition {
                             let status = md.status.to_value();
-                            Ok((market_id_ref.clone(), status)) // Return tuple
+                            // Ok((market_id_ref.clone(), status)) // Return tuple
+                            Ok((market_id_ref, status, Some(mc))) // Pass the market change for later transformation
                         } else {
                             Err(())
                         }
                     }
                     None => {
-                        Ok((market_id_ref.clone(), 0)) // Return tuple
+                        // Ok((market_id_ref.clone(), 0)) // Return tuple
+                        Ok((market_id_ref, 0, None))
                     }
                 }
             }
         })
         .collect();
 
-    let results: Vec<Result<(String, i32), ()>> = join_all(cache_requests).await;
+    let results: Vec<Result<(String, i32, Option<MarketChange>), ()>> =
+        join_all(cache_requests).await;
+
+    // let results: Vec<Result<(String, i32, Option<MarketChange>), ()>> =
+    //     join_all(cache_requests).await;
 
     // Create a HashMap to categorize market IDs by status
     let mut status_map: HashMap<i32, Vec<String>> = HashMap::new();
+    let mut snapshot_map: HashMap<String, Value> = HashMap::new();
 
     for result in results {
-        if let Ok((market_id, status)) = result {
+        if let Ok((market_id, status, market_change)) = result {
             // If `statuses` is provided, only include market IDs with matching statuses
             if status_set
                 .as_ref()
                 .map_or(true, |set| set.contains(&status))
             {
-                status_map.entry(status).or_default().push(market_id);
+                status_map
+                    .entry(status)
+                    .or_default()
+                    .push(market_id.clone());
+                // Only transform and store the market change if it's present
+                if !snapshot {
+                    continue;
+                }
+                if let Some(mc) = market_change {
+                    let json_string = transform_market_change(&mc);
+                    let snapshot_value =
+                        serde_json::from_str::<Value>(&json_string).unwrap_or_else(|_| json!({}));
+                    snapshot_map.insert(market_id, snapshot_value);
+                }
             }
         }
     }
 
-    // Convert the HashMap into a JSON object
-    let json_result = json!(status_map);
+    // // Convert the HashMap into a JSON object
+    // let json_result = json!({
+    //     "statuses": status_map,
+    //     "snapshot": snapshot_map,
+    // });
+
+    let json_result = if snapshot {
+        json!({
+            "statuses": status_map,
+            "snapshot": snapshot_map,
+        })
+    } else {
+        json!({
+            "statuses": status_map,
+        })
+    };
 
     Ok((StatusCode::OK, Json(json_result)))
 }
@@ -321,10 +364,13 @@ async fn main() {
         .allow_headers([AUTHORIZATION, ACCEPT, CONTENT_TYPE]);
 
     let app = Router::new()
-        // FEED_URL=https://dev-feed-rust.bookiekit.net
-        // curl -v -X POST -H "Content-Type: application/json" \
-        //     -d '{"market_ids":"bf_1.231560956,bf_1.231603624,bf_1.231544042,bf_1.231579597,bf_1.231569314,bf_1.231611074,bf_1.231624362,bf_1.231513889,bf_1.231611167", "statuses": "0"}' \
-        //     ${FEED_URL}/market/status
+        /*
+        FEED_URL=https://dev-feed-rust.bookiekit.net
+        FEED_URL=http://localhost:8080
+        curl -X POST -H "Content-Type: application/json" \
+            -d '{"market_ids":"bf_1.231730633", "statuses": "1,2,3,4,5,6", "return_snapshot": "Y"}' \
+            ${FEED_URL}/market/status
+        */
         .route("/market/status", post(fetch_status))
         // curl -v -X POST -H "Content-Type: application/json" \
         //     -d '{"market_ids":"bf_1.231560956,bf_1.231603624,bf_1.231544042,bf_1.231579597,bf_1.231569314,bf_1.231611074,bf_1.231624362,bf_1.231513889,bf_1.231611167"}' \
