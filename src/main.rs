@@ -54,7 +54,7 @@ async fn handle_snapshot(
     State(data): State<Arc<AppState>>,
     Json(payload): Json<SnapshotRequest>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
-    let conn = match data.redis_client.get_multiplexed_async_connection().await {
+    let conn = match data.redis_client.get_connection() {
         Ok(conn) => Arc::new(Mutex::new(conn)),
         Err(_) => {
             return Err((
@@ -97,7 +97,7 @@ async fn market_status(
     State(data): State<Arc<AppState>>,
     Json(payload): Json<SnapshotRequest>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
-    let conn = match data.redis_client.get_multiplexed_async_connection().await {
+    let conn = match data.redis_client.get_connection() {
         Ok(conn) => Arc::new(Mutex::new(conn)),
         Err(_) => {
             return Err((
@@ -214,7 +214,7 @@ async fn fetch_status(
     State(data): State<Arc<AppState>>,
     Json(payload): Json<SnapshotRequest>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<Value>)> {
-    let conn = match data.redis_client.get_multiplexed_async_connection().await {
+    let conn = match data.redis_client.get_connection() {
         Ok(conn) => Arc::new(Mutex::new(conn)),
         Err(_) => {
             return Err((
