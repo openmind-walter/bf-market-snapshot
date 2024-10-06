@@ -415,7 +415,7 @@ async fn main() {
             max_size: config.n_shards,
             ..Default::default()
         }),
-        ..Default::default()
+        connection: None,
     };
 
     // Build the Redis pool
