@@ -19,3 +19,4 @@ redis = { version = "0.25.3", features = ["tokio-comp"] }
 dotenv = "0.15.0"
 futures = "0.3.30"
 tower-http = { version = "0.5.0", features = ["full"] }
+deadpool-redis = { version = "0.18.0", features = ["serde"] }
