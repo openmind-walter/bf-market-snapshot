@@ -51,7 +51,7 @@ pub struct ErrorResponse {
 }
 
 pub struct AppState {
-    redis_client: redis::Client,
+    // redis_client: redis::Client,
     env: Config,
     redis_be_pool: Pool,
 }
@@ -60,25 +60,21 @@ async fn handle_snapshot(
     State(data): State<Arc<AppState>>,
     Json(payload): Json<SnapshotRequest>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
-    let conn = match data.redis_client.get_connection() {
-        Ok(conn) => Arc::new(Mutex::new(conn)),
-        Err(_) => {
-            return Err((
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({"error": "Failed to connect to Redis"})),
-            ))
-        }
-    };
-
     let market_ids: Vec<&str> = payload.market_ids.split(',').collect();
     let cache_requests: Vec<_> = market_ids
         .iter()
         .map(|&market_id| {
-            let conn = Arc::clone(&conn);
+            // let conn = Arc::clone(&conn);
+            let redis_pool = data.redis_be_pool.clone(); // Clone the pool to move into async block
             let n_shards = data.env.n_shards;
             async move {
-                let mut conn = conn.lock().await;
-                retrieve_market_change(&mut *conn, &market_id, n_shards).await
+                // let mut conn = conn.lock().await;
+                retrieve_market_change_pooled(
+                    &mut redis_pool.get().await.unwrap(),
+                    &market_id,
+                    n_shards,
+                )
+                .await
             }
         })
         .collect();
@@ -304,17 +300,6 @@ async fn fetch_status(
     State(data): State<Arc<AppState>>,
     Json(payload): Json<SnapshotRequest>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<Value>)> {
-    let conn = match data.redis_client.get_connection() {
-        Ok(conn) => Arc::new(Mutex::new(conn)),
-        Err(_) => {
-            return Err((
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({"error": "Failed to connect to Redis"})),
-            ));
-        }
-    };
-
-    // Collect market_ids as Vec<String>
     let market_ids: Vec<String> = payload.market_ids.split(',').map(String::from).collect();
 
     // Parse the optional `statuses` parameter into a HashSet<i32>
@@ -336,25 +321,27 @@ async fn fetch_status(
     let cache_requests: Vec<_> = market_ids
         .iter()
         .map(|market_id| {
-            let conn = Arc::clone(&conn);
             let n_shards = data.env.n_shards;
-            let market_id_ref = market_id.clone();
+            let data_clone = data.clone();
             async move {
-                let mut conn = conn.lock().await;
-                match retrieve_market_change(&mut *conn, &market_id_ref, n_shards).await {
+                let redis_pool = data_clone.redis_be_pool.clone(); // Clone the pool to move into async block
+                let market_id_ref = market_id.clone();
+                match retrieve_market_change_pooled(
+                    &mut redis_pool.get().await.unwrap(),
+                    &market_id,
+                    n_shards,
+                )
+                .await
+                {
                     Some(mc) => {
                         if let Some(ref md) = mc.market_definition {
                             let status = md.status.to_value();
-                            // Ok((market_id_ref.clone(), status)) // Return tuple
                             Ok((market_id_ref, status, Some(mc))) // Pass the market change for later transformation
                         } else {
                             Err(())
                         }
                     }
-                    None => {
-                        // Ok((market_id_ref.clone(), 0)) // Return tuple
-                        Ok((market_id_ref, 0, None))
-                    }
+                    None => Ok((market_id_ref, 0, None)),
                 }
             }
         })
@@ -394,13 +381,6 @@ async fn fetch_status(
             }
         }
     }
-
-    // // Convert the HashMap into a JSON object
-    // let json_result = json!({
-    //     "statuses": status_map,
-    //     "snapshot": snapshot_map,
-    // });
-
     let json_result = if snapshot {
         json!({
             "statuses": status_map,
@@ -451,7 +431,7 @@ async fn main() {
 
     let app_state = Arc::new(AppState {
         env: config.clone(),
-        redis_client,
+        // redis_client,
         redis_be_pool: pool,
     });
 
