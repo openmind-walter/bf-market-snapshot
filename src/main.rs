@@ -1,5 +1,6 @@
-use bf_common_utils::retrieve_market_change::{
-    retrieve_market_change, retrieve_market_change_pooled,
+use bf_common_utils::{
+    retrieve_market_change::{retrieve_market_change, retrieve_market_change_pooled},
+    retrieve_market_status::retrieve_market_status,
 };
 use bf_model::{
     full_update::{transform_market_change, MarketChange},
@@ -23,7 +24,7 @@ use axum::{
 // use chrono::Duration;
 use config::Config;
 use dotenv::dotenv;
-use futures::{future::join_all, stream, StreamExt};
+use futures::{future::join_all, stream, StreamExt, TryFutureExt};
 use serde_json::{json, Value};
 
 use redis::Client;
@@ -159,16 +160,20 @@ async fn market_status(
     Json(payload): Json<SnapshotRequest>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
     // Collect market_ids as Vec<String> to own the strings
-    let market_ids: Vec<String> = payload
+    let all_market_ids: Vec<String> = payload
         .market_ids
         .split(',')
         .map(|s| s.to_string())
         .collect();
 
+    let (mut non_bf_ids, bf_market_ids): (Vec<String>, Vec<String>) = all_market_ids
+        .into_iter()
+        .partition(|market_id| market_id.starts_with("sb_"));
+
     let n_shards = data.env.n_shards;
 
     // Process each market ID concurrently, with a connection from the pool
-    let results: Vec<Result<String, ()>> = stream::iter(market_ids)
+    let results: Vec<Result<String, ()>> = stream::iter(bf_market_ids)
         .map(|market_id| {
             let redis_pool = data.redis_be_pool.clone(); // Clone the pool to move into async block
             let market_id = market_id.clone();
@@ -203,11 +208,34 @@ async fn market_status(
         .await;
 
     // Filter and collect successful results
-    let successful_results: Vec<String> = results
+    let mut successful_results: Vec<String> = results
         .into_iter()
         .filter_map(|result| result.ok())
         .collect();
 
+    // // Get a connection from the pool
+    // if non_bf_ids.len() > 0 {
+    //     match data.redis_be_pool.clone().get().await {
+    //         Ok(mut conn) => {
+    //             let mut active_ids = retrieve_market_status(
+    //                 &mut conn,
+    //                 "sb_bm_fc".to_string(),
+    //                 non_bf_ids,
+    //                 &vec![
+    //                     "Closed".to_string(),
+    //                     "Active".to_string(),
+    //                     "Suspended".to_string(),
+    //                 ],
+    //             )
+    //             .await;
+    //             successful_results.append(&mut active_ids);
+    //         }
+    //         Err(_) => {
+    //             // Failed to get a Redis connection from the pool
+    //         }
+    //     };
+    // }
+    successful_results.append(&mut non_bf_ids);
     Ok((StatusCode::OK, Json(successful_results)))
 }
 
