@@ -7,7 +7,7 @@ use bf_model::{
     market_status::MarketStatus,
 };
 mod config;
-
+use tower_http::compression::CompressionLayer;
 use deadpool_redis::{Config as RedisConfig, Pool, PoolConfig, Runtime};
 
 use axum::{
@@ -466,6 +466,7 @@ async fn main() {
         .route("/fetch_status", post(fetch_status))
         // TODO: [End Remove]
         .layer(cors)
+        .layer(CompressionLayer::new())
         .with_state(app_state);
 
     let ip_address = "0.0.0.0";
