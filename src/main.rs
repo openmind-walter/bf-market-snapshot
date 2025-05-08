@@ -1,6 +1,6 @@
 use bf_common_utils::{
-    retrieve_market_change::{retrieve_market_change, retrieve_market_change_pooled},
-    retrieve_market_status::retrieve_market_status,
+    retrieve_market_change::{retrieve_market_change_pooled},
+    // retrieve_market_status::retrieve_market_status,
 };
 use bf_model::{
     full_update::{transform_market_change, MarketChange},
@@ -17,14 +17,14 @@ use axum::{
         HeaderValue, Method, StatusCode,
     },
     response::IntoResponse,
-    routing::{get, post},
+    routing::{post},
     Router,
 };
 
 // use chrono::Duration;
 use config::Config;
 use dotenv::dotenv;
-use futures::{future::join_all, stream, StreamExt, TryFutureExt};
+use futures::{future::join_all, stream, StreamExt};
 use serde_json::{json, Value};
 
 use redis::Client;
@@ -34,7 +34,7 @@ use std::{
     net::SocketAddr,
     sync::Arc,
 };
-use tokio::sync::Mutex;
+// use tokio::sync::Mutex;
 use tower_http::cors::AllowOrigin;
 use tower_http::cors::CorsLayer;
 
@@ -95,62 +95,6 @@ async fn handle_snapshot(
     Ok((StatusCode::OK, Json(results)))
 }
 
-// async fn market_status(
-//     State(data): State<Arc<AppState>>,
-//     Json(payload): Json<SnapshotRequest>,
-// ) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
-//     let conn = match data.redis_client.get_connection() {
-//         Ok(conn) => Arc::new(Mutex::new(conn)),
-//         Err(_) => {
-//             return Err((
-//                 StatusCode::INTERNAL_SERVER_ERROR,
-//                 Json(json!({"error": "Failed to connect to Redis"})),
-//             ))
-//         }
-//     };
-//     // Collect market_ids as Vec<String> to own the strings
-//     let market_ids: Vec<String> = payload
-//         .market_ids
-//         .split(',')
-//         .map(|s| s.to_string())
-//         .collect();
-//     let cache_requests: Vec<_> = market_ids
-//         .iter()
-//         .map(|market_id| {
-//             let conn = Arc::clone(&conn);
-//             let n_shards = data.env.n_shards;
-//             let market_id = market_id.clone(); // Clone the String to move into the async block
-//             async move {
-//                 let mut conn = conn.lock().await;
-//                 match retrieve_market_change(&mut *conn, &market_id, n_shards).await {
-//                     Some(mc) => {
-//                         if let Some(md) = mc.market_definition {
-//                             if md.status.to_value() >= MarketStatus::CLOSED as i32 {
-//                                 // CLOSED or Above
-//                                 return Ok(market_id);
-//                             }
-//                         }
-//                         Err(())
-//                     }
-//                     None => {
-//                         // Err(())
-//                         return Ok(market_id);
-//                     }
-//                 }
-//             }
-//         })
-//         .collect();
-
-//     let results: Vec<Result<String, ()>> = join_all(cache_requests).await;
-
-//     let successful_results: Vec<String> = results
-//         .into_iter()
-//         .filter_map(|result| result.ok())
-//         .collect();
-
-//     Ok((StatusCode::OK, Json(successful_results)))
-// }
-
 async fn market_status(
     State(data): State<Arc<AppState>>, // Assume data has a Redis connection pool
     Json(payload): Json<SnapshotRequest>,
@@ -209,92 +153,9 @@ async fn market_status(
         .filter_map(|result| result.ok())
         .collect();
 
-    // // Get a connection from the pool
-    // if non_bf_ids.len() > 0 {
-    //     match data.redis_be_pool.clone().get().await {
-    //         Ok(mut conn) => {
-    //             let mut active_ids = retrieve_market_status(
-    //                 &mut conn,
-    //                 "sb_bm_fc".to_string(),
-    //                 non_bf_ids,
-    //                 &vec![
-    //                     "Closed".to_string(),
-    //                     "Active".to_string(),
-    //                     "Suspended".to_string(),
-    //                 ],
-    //             )
-    //             .await;
-    //             successful_results.append(&mut active_ids);
-    //         }
-    //         Err(_) => {
-    //             // Failed to get a Redis connection from the pool
-    //         }
-    //     };
-    // }
     successful_results.append(&mut non_bf_ids);
     Ok((StatusCode::OK, Json(successful_results)))
 }
-
-// async fn fetch_status(
-//     State(data): State<Arc<AppState>>,
-//     Json(payload): Json<SnapshotRequest>,
-// ) -> Result<impl IntoResponse, (StatusCode, Json<Value>)> {
-//     let conn = match data.redis_client.get_multiplexed_async_connection().await {
-//         Ok(conn) => Arc::new(Mutex::new(conn)),
-//         Err(_) => {
-//             return Err((
-//                 StatusCode::INTERNAL_SERVER_ERROR,
-//                 Json(json!({"error": "Failed to connect to Redis"})),
-//             ));
-//         }
-//     };
-
-//     // Collect market_ids as Vec<String> to own the strings
-//     let market_ids: Vec<String> = payload.market_ids.split(',').map(String::from).collect();
-
-//     // Create cache requests to retrieve market changes
-//     let cache_requests: Vec<_> = market_ids
-//         .iter()
-//         .map(|market_id| {
-//             let conn = Arc::clone(&conn);
-//             let n_shards = data.env.n_shards;
-//             let market_id_ref = market_id; // Use a reference instead of cloning
-//             async move {
-//                 let mut conn = conn.lock().await;
-//                 match retrieve_market_change(&mut *conn, market_id_ref, n_shards).await {
-//                     Some(mc) => {
-//                         if let Some(md) = mc.market_definition {
-//                             let status = md.status.to_value();
-//                             Ok((market_id_ref.clone(), status)) // Return tuple
-//                         } else {
-//                             println!("MNF");
-//                             Err(())
-//                         }
-//                     }
-//                     None => {
-//                         Ok((market_id_ref.clone(), 0)) // Return tuple
-//                     }
-//                 }
-//             }
-//         })
-//         .collect();
-
-//     let results: Vec<Result<(String, i32), ()>> = join_all(cache_requests).await;
-
-//     // Create a HashMap to categorize market IDs by status
-//     let mut status_map: HashMap<i32, Vec<String>> = HashMap::new();
-
-//     for result in results {
-//         if let Ok((market_id, status)) = result {
-//             status_map.entry(status).or_default().push(market_id);
-//         }
-//     }
-
-//     // Convert the HashMap into a JSON object
-//     let json_result = json!(status_map);
-
-//     Ok((StatusCode::OK, Json(json_result)))
-// }
 
 async fn fetch_status(
     State(data): State<Arc<AppState>>,
@@ -402,7 +263,7 @@ async fn main() {
     let config = Config::init();
     println!("Config {:?}", config);
 
-    let redis_client = match Client::open(config.redis_url.to_owned()) {
+    let _redis_client = match Client::open(config.redis_url.to_owned()) {
         Ok(client) => {
             println!("✅Connection to the redis is successful!");
             client
