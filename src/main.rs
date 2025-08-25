@@ -70,7 +70,7 @@ async fn handle_snapshot(
             async move {
                 // let mut conn = conn.lock().await;
                 retrieve_market_change_pooled(
-                    &mut redis_pool.get().await.unwrap(),
+                    &mut redis_pool.get().await.expect("❌ Redis connection failed. Exiting..."),
                     &market_id,
                     n_shards,
                 )
