@@ -136,9 +136,11 @@ async fn market_status(
                             None => Ok(market_id), // Market not found but still return market_id
                         }
                     }
-                    Err(_) => {
+                    Err(err) => {
                         // Failed to get a Redis connection from the pool
-                        Err(())
+                        println!("Redis Connection Error {:?}", err) ;
+                        std::process::exit(1);
+                        // Err(())
                     }
                 }
             }
@@ -188,7 +190,7 @@ async fn fetch_status(
                 let redis_pool = data_clone.redis_be_pool.clone(); // Clone the pool to move into async block
                 let market_id_ref = market_id.clone();
                 match retrieve_market_change_pooled(
-                    &mut redis_pool.get().await.unwrap(),
+                    &mut redis_pool.get().await.expect("❌ Redis connection failed. Exiting..."),
                     &market_id,
                     n_shards,
                 )
