@@ -68,9 +68,17 @@ async fn handle_snapshot(
             let redis_pool = data.redis_be_pool.clone(); // Clone the pool to move into async block
             let n_shards = data.env.n_shards;
             async move {
+                // Try to get a Redis connection
+                let mut conn = match redis_pool.get().await {
+                    Ok(c) => c,
+                    Err(err) => {
+                        eprintln!("❌ Redis connection failed: {err}");
+                        std::process::exit(1); // Clean exit instead of panic
+                    }
+                };
                 // let mut conn = conn.lock().await;
                 retrieve_market_change_pooled(
-                    &mut redis_pool.get().await.expect("❌ Redis connection failed. Exiting..."),
+                    &mut conn,
                     &market_id,
                     n_shards,
                 )
@@ -187,10 +195,17 @@ async fn fetch_status(
             let n_shards = data.env.n_shards;
             let data_clone = data.clone();
             async move {
-                let redis_pool = data_clone.redis_be_pool.clone(); // Clone the pool to move into async block
                 let market_id_ref = market_id.clone();
+                let redis_pool = data_clone.redis_be_pool.clone(); // Clone the pool to move into async block
+                let mut conn = match redis_pool.get().await {
+                    Ok(c) => c,
+                    Err(err) => {
+                        eprintln!("❌ Redis connection failed: {err}");
+                        std::process::exit(1); // Clean exit instead of panic
+                    }
+                };
                 match retrieve_market_change_pooled(
-                    &mut redis_pool.get().await.expect("❌ Redis connection failed. Exiting..."),
+                    &mut conn,
                     &market_id,
                     n_shards,
                 )
