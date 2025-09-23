@@ -90,15 +90,20 @@ async fn handle_snapshot(
     let cache_results = join_all(cache_requests).await;
 
     let results: Vec<Value> = cache_results
-        .into_iter()
-        .filter_map(|result| match result {
-            Some(cache) => {
-                let json_string = transform_market_change(&cache);
-                serde_json::from_str(&json_string).ok()
-            }
-            None => None,
-        })
-        .collect();
+    .into_iter()
+    .filter_map(|result| result.map(|cache| transform_market_change(&cache)))
+    .collect();
+
+    // let results: Vec<Value> = cache_results
+    //     .into_iter()
+    //     .filter_map(|result| match result {
+    //         Some(cache) => {
+    //             let json_string = transform_market_change(&cache);
+    //             serde_json::from_str(&json_string).ok()
+    //         }
+    //         None => None,
+    //     })
+    //     .collect();
 
     Ok((StatusCode::OK, Json(results)))
 }
@@ -171,6 +176,15 @@ async fn fetch_status(
     State(data): State<Arc<AppState>>,
     Json(payload): Json<SnapshotRequest>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<Value>)> {
+
+    match data.clone().redis_be_pool.get().await {
+        Ok(c) => c,
+        Err(err) => {
+            eprintln!("❌ Redis connection failed: {err}");
+            std::process::exit(1);
+        }
+    };
+
     let market_ids: Vec<String> = payload.market_ids.split(',').map(String::from).collect();
 
     // Parse the optional `statuses` parameter into a HashSet<i32>
@@ -194,34 +208,34 @@ async fn fetch_status(
         .map(|market_id| {
             let n_shards = data.env.n_shards;
             let data_clone = data.clone();
-            async move {
-                let market_id_ref = market_id.clone();
-                let redis_pool = data_clone.redis_be_pool.clone(); // Clone the pool to move into async block
-                let mut conn = match redis_pool.get().await {
-                    Ok(c) => c,
-                    Err(err) => {
-                        eprintln!("❌ Redis connection failed: {err}");
-                        std::process::exit(1); // Clean exit instead of panic
-                    }
-                };
-                match retrieve_market_change_pooled(
-                    &mut conn,
-                    &market_id,
-                    n_shards,
-                )
-                .await
-                {
-                    Some(mc) => {
-                        if let Some(ref md) = mc.market_definition {
-                            let status = md.status.to_value();
-                            Ok((market_id_ref, status, Some(mc))) // Pass the market change for later transformation
-                        } else {
-                            Err(())
+                async move {
+                    let market_id_ref = market_id.clone();
+                    let redis_pool = data_clone.redis_be_pool.clone(); // Clone the pool to move into async block
+                    let mut conn = match redis_pool.get().await {
+                        Ok(c) => c,
+                        Err(err) => {
+                            eprintln!("❌ Redis connection failed: {err}");
+                            std::process::exit(1); // Clean exit instead of panic
                         }
+                    };
+                    match retrieve_market_change_pooled(
+                        &mut conn,
+                        &market_id,
+                        n_shards,
+                    )
+                    .await
+                    {
+                        Some(mc) => {
+                            if let Some(ref md) = mc.market_definition {
+                                let status = md.status.to_value();
+                                Ok((market_id_ref, status, Some(mc))) // Pass the market change for later transformation
+                            } else {
+                                Err(())
+                            }
+                        }
+                        None => Ok((market_id_ref, 0, None)),
                     }
-                    None => Ok((market_id_ref, 0, None)),
                 }
-            }
         })
         .collect();
 
@@ -251,11 +265,15 @@ async fn fetch_status(
                     continue;
                 }
                 if let Some(mc) = market_change {
-                    let json_string = transform_market_change(&mc);
-                    let snapshot_value =
-                        serde_json::from_str::<Value>(&json_string).unwrap_or_else(|_| json!({}));
+                    let snapshot_value = transform_market_change(&mc);
                     snapshot_map.insert(market_id, snapshot_value);
                 }
+                // if let Some(mc) = market_change {
+                //     let json_string = transform_market_change(&mc);
+                //     let snapshot_value =
+                //         serde_json::from_str::<Value>(&json_string).unwrap_or_else(|_| json!({}));
+                //     snapshot_map.insert(market_id, snapshot_value);
+                // }
             }
         }
     }
